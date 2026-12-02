@@ -198,7 +198,6 @@ class WC_Payment_Validator_Maksuturva {
 			case self::ACTION_OK:
 			default:
 				$values = $this->validate_mandatory_fields( $params );
-				$this->validate_payment_id( $values );
 				$this->validate_checksum( $values );
 				$this->validate_consistency( $values );
 				$this->validate_seller_costs( $values );
@@ -316,21 +315,6 @@ class WC_Payment_Validator_Maksuturva {
 		}
 
 		return $values;
-	}
-
-	/**
-	 * Validate payment id.
-	 *
-	 * Validates that the 'pmt_id' passed in the params matches the order we are validating.
-	 *
-	 * @param array $values List of values.
-	 *
-	 * @since 2.0.0
-	 */
-	protected function validate_payment_id( array $values ) {
-		if ( ! isset( $values['pmt_id'] ) || ! $this->gateway->check_payment_id( $values['pmt_id'] ) ) {
-			$this->error( __( 'The payment did not match any order', 'wc-maksuturva' ) );
-		}
 	}
 
 	/**
