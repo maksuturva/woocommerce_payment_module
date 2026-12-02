@@ -498,10 +498,25 @@ class Sveapafi_Gateway extends \WC_Payment_Gateway
 	 */
 	public function get_payment_url($payment_id, $type)
 	{
-		$base_url = $this->get_payment_base_url($payment_id);
+        $base_url = $this->get_payment_base_url($payment_id);
 
-		return add_query_arg('pmt_act', $type, $base_url);
-	}
+        // Generate timestamp, convert datetime and microseconds from int to base36, concatenate
+        $now = new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) );
+        // Convert datetime and microseconds separately to avoid exceeding PHP_INT_MAX and losing precision
+        $datetime = base_convert( $now->format( 'YmdHis' ), 10, 36 );
+        $microseconds = base_convert( $now->format( 'u' ), 10, 36 );
+        $timestamp = $datetime . $microseconds;
+
+        // Generate validation hash to prevent parameter tampering, truncate to 128 MSBs
+        $data = $this->get_seller_id() . $payment_id . $type . $timestamp . $this->get_secret_key();
+        $check = substr( hash( 'sha256', $data ), 0, 32 );
+
+        return add_query_arg( array(
+            'pmt_act' => $type,
+            'svea_ts' => $timestamp,
+            'svea_check' => $check,
+        ), $base_url );
+    }
 
 	/**
 	 * Get the payment base URL.
@@ -807,6 +822,21 @@ class Sveapafi_Gateway extends \WC_Payment_Gateway
 		}
 
 		$params = array_map('wc_clean', $_GET);
+
+        if ( ! isset( $params['svea_ts'], $params['svea_check'] ) ) {
+            $this->add_notice( __( 'Missing validation parameters.', 'wc-maksuturva' ), 'error' );
+            wp_redirect( $woocommerce->cart->get_cart_url() );
+            return;
+        }
+
+        $data = $this->get_seller_id() . $params['pmt_id'] . $params['pmt_act'] . $params['svea_ts'] . $this->get_secret_key();
+        $check = substr( hash( 'sha256', $data ), 0, 32 );
+        if ( $check !== $params['svea_check'] ) {
+            $this->add_notice( __( 'Parameter validation failed.', 'wc-maksuturva' ), 'error' );
+            wp_redirect( $woocommerce->cart->get_cart_url() );
+            return;
+        }
+
 		// Make sure the payment id is found in the return parameters, and that it actually exists.
 		if (!isset($params['pmt_id']) || false === ($order = $this->load_order_by_pmt_id($params['pmt_id']))) {
 			$this->add_notice(__('Missing reference number in response.', 'svea-payments-finland-for-woocommerce'), 'error');
@@ -976,7 +1006,6 @@ class Sveapafi_Gateway extends \WC_Payment_Gateway
 		}
 
 		if (!$payment->is_error()) {
-			$this->add_surcharge($payment, $order);
 			$payment->error();
 		}
 	}
@@ -1020,7 +1049,6 @@ class Sveapafi_Gateway extends \WC_Payment_Gateway
 	protected function order_delay($order, $payment)
 	{
 		if (!$payment->is_delayed()) {
-			$this->add_surcharge($payment, $order);
 			$payment->delayed();
 		}
 	}

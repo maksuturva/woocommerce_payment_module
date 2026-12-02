@@ -1,3 +1,6 @@
-### 3.0.0 - 2026-05-10
-* Added support for Wordpress Marketplace
-* Estonia Payment method removed
+### 3.1.0 - 2026-12-02
+* Make callback URLs tamper-resistant by adding timestamp and hash parameters
+* Make payment order number assignment compatible with other plugins
+* Remove unnecessary surcharge handling
+
+Security-related findings and responsible disclosure by https://github.com/kta1kri .

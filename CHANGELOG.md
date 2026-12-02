@@ -1,5 +1,12 @@
 ## Changelog
 
+### 3.1.0 - 2026-12-02
+* Make callback URLs tamper-resistant by adding timestamp and hash parameters
+* Make payment order number assignment compatible with other plugins
+* Remove unnecessary surcharge handling
+
+Security-related findings and responsible disclosure by https://github.com/kta1kri .
+
 ### 3.0.0 - 2026-10-11
 * Tested up to WooCommerce 11.2.1
 * Fixed WooCommerce 3.0 deprecation warnings for `WC_Order::add_fee()` by migrating to `WC_Order_Item_Fee`

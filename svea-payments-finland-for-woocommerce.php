@@ -8,7 +8,7 @@
  * Plugin Name:  Svea Payments Finland for WooCommerce
  * Plugin URI:   https://github.com/maksuturva/woocommerce_payment_module
  * Description: Accept Finnish online payments with Svea: bank payments, MobilePay, Apple Pay, cards and Svea invoices for B2B/B2C WooCommerce.
- * Version:     3.0.0     
+ * Version:     3.1.0
  * Author:      Svea Development Oy
  * Author URI:  http://www.sveapayments.fi
  * Text Domain: svea-payments-finland-for-woocommerce
@@ -57,14 +57,14 @@ function sveapafi_activation_check() {
 		if ( ( isset( $plugin_data['TextDomain'] ) && 'wc-maksuturva' === $plugin_data['TextDomain'] ) ||
 		     ( isset( $plugin_data['Name'] ) && 'Svea Payment Gateway' === $plugin_data['Name'] ) ) {
 			
-			wp_die( esc_html__( 'Activation blocked: The legacy \'Svea Payment Gateway\' plugin is still installed. Upgrading from the old 2.7.x installation to 3.0.0 is not supported yet, but will be supported in upcoming versions.', 'svea-payments-finland-for-woocommerce' ) );
+			wp_die( esc_html__( 'Activation blocked: The legacy \'Svea Payment Gateway\' plugin is still installed. Upgrading from the old 2.7.x installation to 3.1.0 is not supported yet, but will be supported in upcoming versions.', 'svea-payments-finland-for-woocommerce' ) );
 		}
 	}
 
 	// Check for legacy database settings (indicates old version was installed)
 	$legacy_settings = get_option( 'woocommerce_WC_Gateway_Maksuturva_settings' );
 	if ( ! empty( $legacy_settings ) ) {
-		wp_die( esc_html__( 'Activation blocked: Legacy \'Svea Payment Gateway\' database settings found. Upgrading from the old 2.7.x installation to 3.0.0 is not supported yet, but will be supported in upcoming versions.', 'svea-payments-finland-for-woocommerce' ) );
+		wp_die( esc_html__( 'Activation blocked: Legacy \'Svea Payment Gateway\' database settings found. Upgrading from the old 2.7.x installation to 3.1.0 is not supported yet, but will be supported in upcoming versions.', 'svea-payments-finland-for-woocommerce' ) );
 	}
 }
 register_activation_hook( __FILE__, 'sveapafi_activation_check' );
@@ -225,7 +225,7 @@ class Sveapafi_Maksuturva
 	 *
 	 * @var string VERSION The plugin version.
 	 */
-	const VERSION = '3.0.0';
+	const VERSION = '3.1.0';
 
 	/**
 	 * Plugin DB version.

@@ -3,7 +3,7 @@ Contributors: sveamaintainer
 Tags: svea, payment gateway, finland, woocommerce
 Requires at least: 6.0
 Tested up to: 7.1
-Stable tag: 3.0.0
+Stable tag: 3.1.0
 Requires PHP: 7.4
 WC requires at least: 8.0
 WC tested up to: 11.2.1

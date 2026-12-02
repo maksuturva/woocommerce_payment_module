@@ -125,7 +125,7 @@ class Sveapafi_Gateway_Implementation extends Sveapafi_Gateway_Abstract
 		$data = array(
 			'pmt_keygeneration' => $gateway->get_secret_key_version(),
 			'pmt_id' => $payment_id,
-			'pmt_orderid' => $order->get_id(),
+			'pmt_orderid' => $order->get_order_number(),
 			'pmt_reference' => $this->get_internal_payment_id($order),
 			'pmt_sellerid' => $this->seller_id,
 			'pmt_duedate' => gmdate('d.m.Y'),
@@ -739,29 +739,6 @@ class Sveapafi_Gateway_Implementation extends Sveapafi_Gateway_Abstract
 	public function get_payment_reference_number()
 	{
 		return $this->get_pmt_reference_number($this->payment_data['pmt_reference']);
-	}
-
-	/**
-	 * Check payment id.
-	 *
-	 * Checks if the given payment id is same as in the order.
-	 *
-	 * @param string $pmt_id The payment id.
-	 *
-	 * @since 2.0.0
-	 *
-	 * @return bool
-	 */
-	public function check_payment_id($pmt_id)
-	{
-		if (
-			strlen($this->pmt_id_prefix)
-			&& substr($pmt_id, 0, strlen($this->pmt_id_prefix)) === $this->pmt_id_prefix
-		) {
-			$pmt_id = substr($pmt_id, strlen($this->pmt_id_prefix));
-		}
-
-		return (((int) $pmt_id - 100) == $this->pmt_orderid);
 	}
 
 	/**
