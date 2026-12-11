@@ -45,6 +45,28 @@ require_once 'class-wc-utils-maksuturva.php';
 class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturva
 {
 
+	// pmt_row_typeN constants
+	const ROWTYPE_PRODUCT = 1;
+	const ROWTYPE_SHIPPING = 2;
+	const ROWTYPE_HANDLING = 3;
+	const ROWTYPE_CUSTOMIZED_PRODUCT = 4;
+	const ROWTYPE_SERVICE = 5;
+	const ROWTYPE_DISCOUNT = 6;
+
+	// Row types used to calculate pmt_amount
+	const AMOUNT_TYPES = [
+		self::ROWTYPE_PRODUCT,
+		self::ROWTYPE_CUSTOMIZED_PRODUCT,
+		self::ROWTYPE_SERVICE,
+		self::ROWTYPE_DISCOUNT
+	];
+
+	// Row types used to calculate pmt_sellercosts
+	const SELLERCOSTS_TYPES = [
+		self::ROWTYPE_SHIPPING,
+		self::ROWTYPE_HANDLING
+	];
+
 	/**
 	 * Shipping cost.
 	 *
@@ -129,9 +151,9 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 			$val = (float) str_replace(',', '.', $row['pmt_row_price_gross']);
 			$qty = isset($row['pmt_row_quantity']) ? (float) str_replace(',', '.', $row['pmt_row_quantity']) : 1.0;
 			
-			if (in_array($row['pmt_row_type'], array(1, 4, 5, 6))) {
+			if (in_array($row['pmt_row_type'], self::AMOUNT_TYPES)) {
 				$pmt_amount += $val * $qty;
-			} elseif (in_array($row['pmt_row_type'], array(2, 3))) {
+			} elseif (in_array($row['pmt_row_type'], self::SELLERCOSTS_TYPES)) {
 				$pmt_sellercosts += $val * $qty;
 			}
 		}
@@ -244,6 +266,7 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 	{
 
 		$payment_rows = array();
+
 		foreach ($order->get_items() as $order_item_id => $item) {
 			/* @var \WC_Product $product */
 			$product = $item->get_product();
@@ -261,9 +284,7 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 
 			$sku = $product->get_sku();
 			// Trunctate to 100 characters
-			$payment_row_product['pmt_row_articlenr'] = $sku
-				? mb_substr($sku, 0, 100)
-				: '-';
+			$payment_row_product['pmt_row_articlenr'] = $sku ? mb_substr($sku, 0, 100) : '-';
 
 			$price_gross = $order->get_item_subtotal($item, true);
 
@@ -271,7 +292,7 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 			$payment_row_product['pmt_row_price_gross'] = WC_Utils_Maksuturva::filter_price($price_gross);
 			$payment_row_product['pmt_row_vat'] = WC_Utils_Maksuturva::filter_price($this->calc_tax_rate($product));
 			$payment_row_product['pmt_row_discountpercentage'] = '00,00';
-			$payment_row_product['pmt_row_type'] = 1;
+			$payment_row_product['pmt_row_type'] = self::ROWTYPE_PRODUCT;
 			$payment_rows[] = $payment_row_product;
 		}
 
@@ -302,7 +323,7 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 
 		$current_pmt_amount = 0;
 		foreach ($payment_rows as $row) {
-			if (in_array($row['pmt_row_type'], array(1, 4, 5, 6))) {
+			if (in_array($row['pmt_row_type'], self::AMOUNT_TYPES)) {
 				$val = (float) str_replace(',', '.', $row['pmt_row_price_gross']);
 				$qty = isset($row['pmt_row_quantity']) ? (float) str_replace(',', '.', $row['pmt_row_quantity']) : 1.0;
 				$current_pmt_amount += $val * $qty;
@@ -331,7 +352,15 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 			}
 		}
 
-		/* Support for YITH Gift Cards */
+		// YITH gift card handling when the code applied to the order from the plugin's own input field.
+		//
+		// YITH gift card codes can also be applied to the order from WooCommerce's coupon code field,
+		// where it's processed like it was a WooCommerce coupon code. The applicability is only for
+		// products and not shipping, and it's part of the top-level discount handling (see
+		// create_payment_row_discount_data). This removed implementation was earlier used as conditionally
+		// alternate way of handling YITH gift cards, which resulted in the gift card applied twice
+		// when generating the payment payload.
+
 		if (function_exists('YITH_YWGC') || class_exists('YITH_YWGC')) {
 			$ywgc_applied = $order->get_meta('_ywgc_applied_gift_cards');
 			if (!empty($ywgc_applied) && is_array($ywgc_applied)) {
@@ -339,25 +368,6 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 					if ($yithamount > 0) {
 						$gctext = __('Gift Card', 'wc-maksuturva') . ' ' . $code;
 						$this->add_gift_card_rows($gctext, $yithamount, $payment_rows, $current_pmt_amount);
-					}
-				}
-			} else {
-				foreach ($order->get_coupon_codes() as $code) {
-					$gift = YITH_YWGC()->get_gift_card_by_code($code);
-
-					if (is_object($gift) && $gift->exists()) {
-						$yithamount = 0;
-						foreach ($order->get_items('coupon') as $item) {
-							if (strcasecmp($item->get_code(), $code) === 0) {
-								$yithamount = (float)$item->get_discount() + (float)$item->get_discount_tax();
-								break;
-							}
-						}
-
-						if ($yithamount > 0) {
-							$gctext = __('Gift Card', 'wc-maksuturva') . ' ' . $code;
-							$this->add_gift_card_rows($gctext, $yithamount, $payment_rows, $current_pmt_amount);
-						}
 					}
 				}
 			}
@@ -384,7 +394,7 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 				'pmt_row_price_gross' => '-' . WC_Utils_Maksuturva::filter_price($items_deduction),
 				'pmt_row_vat' => '00,00',
 				'pmt_row_discountpercentage' => '00,00',
-				'pmt_row_type' => 6,
+				'pmt_row_type' => self::ROWTYPE_DISCOUNT,
 			);
 			$current_pmt_amount -= $items_deduction;
 		}
@@ -398,7 +408,7 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 				'pmt_row_price_gross' => '-' . WC_Utils_Maksuturva::filter_price($shipping_deduction),
 				'pmt_row_vat' => '00,00',
 				'pmt_row_discountpercentage' => '00,00',
-				'pmt_row_type' => 2,
+				'pmt_row_type' => self::ROWTYPE_SHIPPING,
 			);
 		}
 	}
@@ -416,12 +426,14 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 	 */
 	private function create_payment_row_shipping_data(\WC_Order $order)
 	{
-		$this->shipping_cost = floatval($order->get_total_shipping()) + floatval($order->get_shipping_tax());
+		$this->shipping_cost = floatval($order->get_shipping_total()) + floatval($order->get_shipping_tax());
 
 		if ($this->shipping_cost > 0) {
 			$shipping_tax = 0;
-			
-			if (floatval($order->get_total_shipping()) > 0) {
+			$tax_amount = 0;
+
+			if ( floatval( $order->get_shipping_total() ) > 0 ) {
+				/** @var \WC_Order_Item_Shipping[] $shipping_items */
 				$shipping_items = $order->get_items('shipping');
 				foreach ($shipping_items as $item) {
 					$taxes = $item->get_taxes();
@@ -439,16 +451,15 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 				}
 
 				if (empty($shipping_tax)) {
-					$shipping_tax = 100 * (floatval($order->get_shipping_tax()) / floatval($order->get_total_shipping()));
+					$shipping_tax = 100 * (floatval($order->get_shipping_tax()) / floatval($order->get_shipping_total()));
 					$shipping_tax = round($shipping_tax * 2) / 2;
 				}
 
 				// Reconstruct true gross shipping from tax to bypass plugin corruptions of net shipping
-				$tax_amount = floatval($order->get_shipping_tax());
 				if ($shipping_tax > 0 && $tax_amount > 0) {
 					$expected_net = $tax_amount / ($shipping_tax / 100);
 					$expected_gross = round($expected_net + $tax_amount, 2);
-					
+
 					// If the reconstructed gross is larger than what WooCommerce reports,
 					// a plugin reduced the net shipping but left the tax intact. We use the reconstructed gross.
 					if ($expected_gross > $this->shipping_cost + 0.05) {
@@ -465,7 +476,7 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 				'pmt_row_price_gross' => WC_Utils_Maksuturva::filter_price($this->shipping_cost),
 				'pmt_row_vat' => WC_Utils_Maksuturva::filter_price($shipping_tax),
 				'pmt_row_discountpercentage' => '00,00',
-				'pmt_row_type' => 2,
+				'pmt_row_type' => self::ROWTYPE_SHIPPING,
 			);
 		}
 
@@ -485,11 +496,12 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 	 */
 	private function create_payment_row_discount_data(\WC_Order $order)
 	{
+
 		// Force type to be float. Some plugins might change this value as string
 		// that won't validate correctly as true or false.
 		if (floatval($order->get_total_discount(false))) {
 			$amount = $order->get_total_discount(false);
-			$description = implode(',', $order->get_used_coupons());
+			$description = implode(',', $order->get_coupon_codes());
 
 			return array(
 				'pmt_row_name' => __('Discount', 'wc-maksuturva'),
@@ -499,7 +511,7 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 				'pmt_row_price_gross' => '-' . WC_Utils_Maksuturva::filter_price($amount), // Negative amount.
 				'pmt_row_vat' => '00,00',
 				'pmt_row_discountpercentage' => '00,00',
-				'pmt_row_type' => 6,
+				'pmt_row_type' => self::ROWTYPE_DISCOUNT,
 			);
 		}
 
@@ -534,7 +546,7 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 			'pmt_row_price_gross' => WC_Utils_Maksuturva::filter_price($payment_method_handling_cost),
 			'pmt_row_vat' => WC_Utils_Maksuturva::filter_price($tax_rate),
 			'pmt_row_discountpercentage' => '00,00',
-			'pmt_row_type' => 3,
+			'pmt_row_type' => self::ROWTYPE_HANDLING,
 		);
 	}
 
@@ -586,7 +598,7 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 				'pmt_row_price_gross' => WC_Utils_Maksuturva::filter_price($fee_total),
 				'pmt_row_vat' => WC_Utils_Maksuturva::filter_price($fee_tax),
 				'pmt_row_discountpercentage' => '00,00',
-				'pmt_row_type' => 3,
+				'pmt_row_type' => self::ROWTYPE_HANDLING,
 			);
 		}
 
@@ -640,7 +652,7 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 				'pmt_row_price_gross' => WC_Utils_Maksuturva::filter_price($option_total),
 				'pmt_row_vat' => WC_Utils_Maksuturva::filter_price($option_tax),
 				'pmt_row_discountpercentage' => '00,00',
-				'pmt_row_type' => 5,
+				'pmt_row_type' => self::ROWTYPE_SERVICE,
 			);
 		}
 
@@ -869,31 +881,6 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 		} else {
 			$post = $product_handler->get_post();
 			$description .= $post->post_excerpt;
-		}
-		return $description;
-	}
-
-	/**
-	 * Get the product description from the order meta data e.g. colors, sizes,
-	 * and such, according to WooCommerce 2.* way
-	 *
-	 * @param \WC_Order $order         The order.
-	 * @param int       $order_item_id The order item id.
-	 *
-	 * @since 2.0.8
-	 *
-	 * @return string
-	 */
-	private function get_meta_description_wc2($order, $order_item_id)
-	{
-		$description = '';
-		$order_handler = new WC_Order_Compatibility_Handler($order);
-		$item_meta = new \WC_Order_Item_Meta($order_handler->get_item_meta($order_item_id));
-		$formatted = $item_meta->get_formatted();
-		if ($formatted) {
-			foreach ($formatted as $attr) {
-				$description .= implode('=', $attr) . '|';
-			}
 		}
 		return $description;
 	}

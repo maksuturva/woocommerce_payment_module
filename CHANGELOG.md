@@ -1,5 +1,13 @@
 ## Changelog
 
+### 2.8.1 - 2026-12-11
+
+* Fix shipping cost recalculation rounding errors
+* Fix YITH gift card double handling error
+* Replace deprecated method calls (shipping, coupons)
+* Remove legacy get_meta_description_wc2 method (dead code)
+* Replace pmt_row_typeN integer literals with constants
+
 ### 2.8.0 - 2026-12-02
 * Make callback URLs tamper-resistant by adding timestamp and hash parameters
 * Make payment order number assignment compatible with other plugins
