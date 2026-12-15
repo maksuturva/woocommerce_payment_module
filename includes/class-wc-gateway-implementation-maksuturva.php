@@ -137,23 +137,21 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 	private function create_payment_data(WC_Gateway_Maksuturva $gateway, \WC_Order $order)
 	{
 
+		$pmt_amount = 0;
 		$selected_payment_method = $this->get_selected_payment_method();
 		$payment_method_handling_cost = $this->get_payment_method_handling_cost($selected_payment_method);
 
-		$payment_row_data = $this->create_payment_row_data($order, $payment_method_handling_cost);
+		$payment_row_data = $this->create_payment_row_data($order, $payment_method_handling_cost, $pmt_amount);
 		$buyer_data = $this->create_buyer_data($order);
 		$delivery_data = $this->create_delivery_data($order);
 		$payment_id = $this->get_payment_id($order);
 
-		$pmt_amount = 0;
 		$pmt_sellercosts = 0;
 		foreach ($payment_row_data as $row) {
 			$val = (float) str_replace(',', '.', $row['pmt_row_price_gross']);
 			$qty = isset($row['pmt_row_quantity']) ? (float) str_replace(',', '.', $row['pmt_row_quantity']) : 1.0;
 			
-			if (in_array($row['pmt_row_type'], self::AMOUNT_TYPES)) {
-				$pmt_amount += $val * $qty;
-			} elseif (in_array($row['pmt_row_type'], self::SELLERCOSTS_TYPES)) {
+			if (in_array($row['pmt_row_type'], self::SELLERCOSTS_TYPES)) {
 				$pmt_sellercosts += $val * $qty;
 			}
 		}
@@ -257,16 +255,18 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 	 *
 	 * @param \WC_Order $order The order.
 	 * @param int|null  $payment_method_handling_cost The payment method fee.
+	 * @param float $current_pmt_amount Running total of pmt_amount
 	 *
 	 * @since 2.0.0
 	 *
 	 * @return array
 	 */
-	private function create_payment_row_data(\WC_Order $order, $payment_method_handling_cost)
+	private function create_payment_row_data(\WC_Order $order, $payment_method_handling_cost, &$current_pmt_amount)
 	{
 
 		$payment_rows = array();
 
+		$current_pmt_amount = 0;
 		foreach ($order->get_items() as $order_item_id => $item) {
 			/* @var \WC_Product $product */
 			$product = $item->get_product();
@@ -286,7 +286,8 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 			// Trunctate to 100 characters
 			$payment_row_product['pmt_row_articlenr'] = $sku ? mb_substr($sku, 0, 100) : '-';
 
-			$price_gross = $order->get_item_subtotal($item, true);
+			$price_gross = $order->get_item_subtotal($item, true, false);
+			$current_pmt_amount += $price_gross * $item_qty;
 
 			$payment_row_product['pmt_row_deliverydate'] = date('d.m.Y');
 			$payment_row_product['pmt_row_price_gross'] = WC_Utils_Maksuturva::filter_price($price_gross);
@@ -316,21 +317,12 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 			$payment_rows = array_merge($payment_rows, $payment_row_shipping_options);
 		}
 
-		$payment_row_discount = $this->create_payment_row_discount_data($order);
+		$payment_row_discount = $this->create_payment_row_discount_data($order, $current_pmt_amount);
 		if (is_array($payment_row_discount)) {
 			$payment_rows[] = $payment_row_discount;
 		}
 
-		$current_pmt_amount = 0;
-		foreach ($payment_rows as $row) {
-			if (in_array($row['pmt_row_type'], self::AMOUNT_TYPES)) {
-				$val = (float) str_replace(',', '.', $row['pmt_row_price_gross']);
-				$qty = isset($row['pmt_row_quantity']) ? (float) str_replace(',', '.', $row['pmt_row_quantity']) : 1.0;
-				$current_pmt_amount += $val * $qty;
-			}
-		}
-
-		/* Giftcards support */
+		/* Gift card support */
 		if (null !== $order->get_items('gift_card')) {
 			$giftcards = $order->get_items('gift_card');
 			foreach ($giftcards as $giftcard) {
@@ -494,14 +486,17 @@ class WC_Gateway_Implementation_Maksuturva extends WC_Gateway_Abstract_Maksuturv
 	 *
 	 * @return array|null
 	 */
-	private function create_payment_row_discount_data(\WC_Order $order)
+	private function create_payment_row_discount_data(\WC_Order $order, &$pmt_amount)
 	{
 
-		// Force type to be float. Some plugins might change this value as string
+		// Force type to float. Some plugins might change this value as string
 		// that won't validate correctly as true or false.
 		if (floatval($order->get_total_discount(false))) {
 			$amount = $order->get_total_discount(false);
 			$description = implode(',', $order->get_coupon_codes());
+
+			// Apply discount to the pmt_amount running total
+			$pmt_amount -= $amount;
 
 			return array(
 				'pmt_row_name' => __('Discount', 'wc-maksuturva'),
