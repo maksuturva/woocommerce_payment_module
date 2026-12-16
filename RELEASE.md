@@ -1,5 +1,6 @@
-### 2.8.1 - 2026-12-11
+### 2.8.1 - 2026-12-15
 
+* Fix pmt_amount calculation pre-rounding error.
 * Fix shipping cost recalculation rounding errors
 * Fix YITH gift card double handling error
 * Replace deprecated method calls (shipping, coupons)
