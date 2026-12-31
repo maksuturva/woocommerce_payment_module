@@ -1195,17 +1195,12 @@ abstract class WC_Gateway_Abstract_Maksuturva {
 
 	/***
 	 * Get request timestamp in milliseconds.
-	 * 
-	 * This is a fix for some PHP versions not handling zero milliseconds correctly.
 	 */
 	public function build_req_ts_ms() {
-		$now = \DateTime::createFromFormat( 'U.u', microtime( true ) );
-		if (is_bool($now)) { // retry to get the time if the first attempt failed
-			$t = microtime(true);
-			$now = DateTime::createFromFormat('U.u', $t);
-		}
+		// Format the float ourselves: casting it to a string drops the decimals on a whole
+		// second (e.g. "1767089234"), which 'U.u' cannot parse.
+		$now = \DateTime::createFromFormat( 'U.u', sprintf( '%.6F', microtime( true ) ) );
 
-		// we are optimistic that the above will work, so we can use the result
 		return $now->format( 'Y-m-d H:i:s:u' );
 	}
 }
